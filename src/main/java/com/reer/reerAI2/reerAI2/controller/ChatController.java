@@ -5,7 +5,7 @@ import com.reer.reerAI2.reerAI2.service.AiServiceStreaming;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
@@ -35,16 +35,28 @@ public class ChatController {
         };
     }
 
+    @PostMapping("/chatWithVectorStore")
+    public String chatWithVectorStore(@RequestParam("q") String qry) {
+        return aiService.enterpriseOnlyForTextForMariaDb(qry);
+
+    }
+
+    @PostMapping("/chatWithVectorStoreETL")
+    public String chatWithVectorStoreETL(@RequestParam("q") String qry) {
+        return aiService.enterpriseOnlyForTextForMariaDbWithETLPipeline(qry);
+
+    }
+
     @GetMapping("/chat/without-entity")
     public ResponseEntity<String> chatWithoutEntity(
             @RequestParam String q,
-            @RequestParam String askFor,
-            @RequestHeader("userName") String userId
+            @RequestParam String askFor
+
     ) {
 
 
         if (askFor.equalsIgnoreCase("enterprise")) {
-            return ResponseEntity.ok(aiService.enterpriseOnlyForText(q, userId));
+            return ResponseEntity.ok(aiService.enterpriseOnlyForTextForMariaDb(q));
         } else {
             return ResponseEntity.badRequest()
                     .body("askFor must be fast | smart | enterprise");

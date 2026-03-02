@@ -11,6 +11,13 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.converter.StructuredOutputConverter;
+import org.springframework.ai.rag.Query;
+import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
+import org.springframework.ai.rag.generation.augmentation.ContextualQueryAugmenter;
+import org.springframework.ai.rag.preretrieval.query.transformation.RewriteQueryTransformer;
+import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
+import org.springframework.ai.template.st.StTemplateRenderer;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
@@ -24,15 +31,18 @@ public class AiService {
     private final ChatClient llama3Client;  // Ollama
     private final ChatClient phi3Client;    // Ollama
     private final ChatClient nvidiaClient;  // NVIDIA NIM
+    private final VectorStore vectorStore;
 
     public AiService(
             @Qualifier("llama3Client") ChatClient llama3Client,
             @Qualifier("phi3Client") ChatClient phi3Client,
-            @Qualifier("nvidiaClient") ChatClient nvidiaClient
+            @Qualifier("nvidiaClient") ChatClient nvidiaClient,
+            VectorStore vectorStore
     ) {
         this.llama3Client = llama3Client;
         this.phi3Client = phi3Client;
         this.nvidiaClient = nvidiaClient;
+        this.vectorStore = vectorStore;
     }
 
     public String fast(String q) {
@@ -125,6 +135,109 @@ public class AiService {
                 .advisors(adv -> adv.param(ChatMemory.CONVERSATION_ID, userId))
 
 
+                .call().content();
+
+
+    }
+
+    public String enterpriseOnlyForTextForMariaDb(String q) {
+
+        RetrievalAugmentationAdvisor build = RetrievalAugmentationAdvisor.builder()
+                .queryTransformers(
+                        RewriteQueryTransformer.builder()
+                                .chatClientBuilder(nvidiaClient.mutate())
+                                .promptTemplate(
+                                        PromptTemplate.builder()
+                                                .renderer(
+                                                        StTemplateRenderer.builder()
+                                                                .startDelimiterToken('<')
+                                                                .endDelimiterToken('>')
+                                                                .build()
+                                                )
+                                                .template("""
+                                                        Rewrite the user query to optimize it for <target>.
+                                                        
+                                                        User Query:
+                                                        <query>
+                                                        
+                                                        Return only the rewritten query.
+                                                        """)
+                                                .build()
+                                )
+                                .build()
+                )
+                .documentRetriever(
+                        VectorStoreDocumentRetriever.builder()
+                                .similarityThreshold(0.9d)
+                                .vectorStore(vectorStore)
+                                .build()
+                )
+                .queryAugmenter(
+                        ContextualQueryAugmenter.builder()
+                                .allowEmptyContext(true)
+                                .build()
+
+                )
+
+
+                .build();
+        Query query = new Query(q);
+        return nvidiaClient.prompt()
+                .advisors(build)
+                .user(q)
+                .call().content();
+
+
+    }
+
+    // with etl pipeline
+    public String enterpriseOnlyForTextForMariaDbWithETLPipeline(String q) {
+
+        RetrievalAugmentationAdvisor build = RetrievalAugmentationAdvisor.builder()
+                .queryTransformers(
+                        RewriteQueryTransformer.builder()
+                                .chatClientBuilder(nvidiaClient.mutate())
+                                .promptTemplate(
+                                        PromptTemplate.builder()
+                                                .renderer(
+                                                        StTemplateRenderer.builder()
+                                                                .startDelimiterToken('<')
+                                                                .endDelimiterToken('>')
+                                                                .build()
+                                                )
+                                                .template("""
+                                                        Rewrite the user query to optimize it for <target>.
+                                                        
+                                                        User Query:
+                                                        <query>
+                                                        
+                                                        Return only the rewritten query.
+                                                        """)
+                                                .build()
+                                )
+                                .build()
+                )
+                .documentRetriever(
+                        VectorStoreDocumentRetriever.builder()
+                                .similarityThreshold(0.9d)
+                                .vectorStore(vectorStore)
+                                .build()
+                )
+                .queryAugmenter(
+                        ContextualQueryAugmenter.builder()
+                                .allowEmptyContext(true)
+                                .build()
+
+                )
+
+
+                .build();
+        Query query = new Query(q);
+        return nvidiaClient.prompt()
+                .advisors(build)
+                .system("Avoid Statements  like based on given context etc... , give direct and to the point answer ! ")
+
+                .user(q)
                 .call().content();
 
 
